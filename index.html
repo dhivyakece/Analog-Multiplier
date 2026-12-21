@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analog Multiplier Explorer</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:860px;margin:auto;padding:16px;background:#fff;color:#102a43}
+h1{color:#00788c;margin-bottom:4px}
+fieldset{display:flex;flex-wrap:wrap;gap:12px;border:1px solid #ccc;border-radius:8px;margin:10px 0}
+label{display:flex;flex-direction:column;font-size:14px;font-weight:600}
+select,input{font-size:16px;padding:5px;width:150px}
+canvas{width:100%;height:auto;border:1px solid #ccc;border-radius:8px;margin-bottom:8px}
+#out{background:#eef7f8;padding:12px;border-radius:8px;line-height:1.7}
+</style>
+</head>
+<body>
+<h1>Analog Multiplier Explorer</h1>
+<p style="margin-top:0;line-height:1.5"><b>Dr. K. Dhivya</b>, Assistant Professor<br>Department of ECE, SRM Institute of Science and Technology, Kattankulathur</p>
+<p>24EC402 Linear Integrated Circuits. V<sub>o</sub> = V<sub>x</sub> V<sub>y</sub> / 10</p>
+<label>Quadrant mode<select id="q" style="width:100%">
+<option value="1">One quadrant (Vx ≥ 0, Vy ≥ 0)</option>
+<option value="2">Two quadrant (Vx any sign, Vy ≥ 0)</option>
+<option value="4" selected>Four quadrant (Vx, Vy any sign)</option>
+</select></label>
+<div id="inputs"></div>
+<canvas id="cx" width="860" height="200"></canvas>
+<canvas id="cy" width="860" height="200"></canvas>
+<canvas id="co" width="860" height="260"></canvas>
+<div id="out"></div>
+<p><small>Ideal multiplier model. In unipolar inputs, negative parts are clipped to 0 V. Dashed lines show the applied signal before clipping.</small></p>
+<script>
+const $=id=>document.getElementById(id);
+$("inputs").innerHTML=[["x","Vx",5,50,0],["y","Vy",5,200,0]].map(([k,n,a,f,p])=>`<fieldset><legend>Input ${n}</legend>
+<label>Shape<select id="${k}s"><option value="sine">Sine</option><option value="square">Square</option><option value="tri">Triangle</option></select></label>
+<label>Amplitude, peak (0-10 V)<input id="${k}a" type="number" min="0" max="10" step="0.5" value="${a}"></label>
+<label>Frequency (1-1000 Hz)<input id="${k}f" type="number" min="1" max="1000" value="${f}"></label>
+<label>Phase (degrees)<input id="${k}p" type="number" min="-360" max="360" step="15" value="${p}"></label></fieldset>`).join("");
+
+const num=(id,lo,hi)=>Math.min(hi,Math.max(lo,+$(id).value||0));
+function read(k){return{s:$(k+"s").value,a:num(k+"a",0,10),f:num(k+"f",1,1000),p:num(k+"p",-360,360)*Math.PI/180}}
+function wave(w,t){
+  const th=2*Math.PI*w.f*t+w.p,s=Math.sin(th);
+  if(w.s==="square")return w.a*(s>=0?1:-1);
+  if(w.s==="tri")return w.a*2/Math.PI*Math.asin(s);
+  return w.a*s;
+}
+function plot(id,title,data,col,max,T,raw){
+  const c=$(id),g=c.getContext("2d"),H=c.height,Y=v=>H/2-v/max*(H/2-28);
+  g.clearRect(0,0,860,H);g.font="13px sans-serif";g.fillStyle="#102a43";g.lineWidth=1;g.strokeStyle="#ddd";
+  [max,max/2,0,-max/2,-max].forEach(v=>{g.beginPath();g.moveTo(50,Y(v));g.lineTo(850,Y(v));g.stroke();g.fillText(+v.toFixed(2)+" V",4,Y(v)+4)});
+  g.fillText(title,60,16);g.fillText((T*1000).toFixed(1)+" ms",790,H-6);
+  const line=(d,colr,w,dash)=>{g.strokeStyle=colr;g.lineWidth=w;g.setLineDash(dash);g.beginPath();d.forEach((v,i)=>{const x=50+i/(d.length-1)*800;i?g.lineTo(x,Y(v)):g.moveTo(x,Y(v))});g.stroke();g.setLineDash([])};
+  if(raw)line(raw,"#999",1,[5,4]);
+  line(data,col,2,[]);
+}
+function draw(){
+  const q=+$("q").value,x=read("x"),y=read("y"),T=3/Math.min(x.f,y.f),N=6000;
+  const t=[...Array(N)].map((_,i)=>i/N*T);
+  const rx=t.map(v=>wave(x,v)),ry=t.map(v=>wave(y,v));
+  const vx=q===1?rx.map(v=>Math.max(0,v)):rx,vy=q<4?ry.map(v=>Math.max(0,v)):ry;
+  const vo=vx.map((v,i)=>v*vy[i]/10);
+  plot("cx","Input Vx",vx,"#00788c",10,T,rx);
+  plot("cy","Input Vy",vy,"#7b4fa0",10,T,ry);
+  const peak=Math.max(...vo.map(Math.abs));
+  plot("co","Output Vo",vo,"#c0504d",Math.max(1,Math.ceil(peak)),T);
+  const avg=vo.reduce((s,v)=>s+v,0)/N;
+  $("out").innerHTML=`<b>Maximum:</b> ${Math.max(...vo).toFixed(2)} V<br><b>Minimum:</b> ${Math.min(...vo).toFixed(2)} V<br><b>Average (DC) value:</b> ${avg.toFixed(2)} V`+
+  (x.f===y.f?"<br>Equal frequencies: the DC value depends on the phase difference.":"");
+}
+document.querySelectorAll("select,input").forEach(e=>e.oninput=draw);
+draw();
+</script>
+</body>
+</html>
